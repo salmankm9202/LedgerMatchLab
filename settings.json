@@ -1,0 +1,13 @@
+{
+  "min": 0,
+  "max": 10000,
+  "default": 0,
+  "step": 1,
+  "title": "Reconciliation",
+  "setting": "Tolerance (cents)",
+  "chart": "Reference counts by status",
+  "note": "Net is bank minus ledger. Repeated keys always require review, even if totals match.",
+  "color": "6b47c7",
+  "category": "Financial systems",
+  "name": "LedgerMatchLab"
+}

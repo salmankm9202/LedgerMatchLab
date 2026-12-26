@@ -1,5 +1,20 @@
 # LedgerMatchLab
 
+[Open the interactive demo](https://salmankm9202.github.io/LedgerMatchLab.html) · [Frontend source](app.ts) · [Portfolio](https://salmankm9202.github.io/)
+
+## Angular 22 and TypeScript workspace
+
+Filter transactions by currency, reference and status. Mark exceptions reviewed, reload the page and export the filtered rows. Review flags are saved in local browser storage, separate from the ledger. The hosted demo uses three precomputed synthetic reports. Start the local API at the root URL for custom CSV analysis and SQLite persistence.
+
+The compiled interface is included for immediate use. To change the UI, edit `app.ts` and `styles.css`, then rebuild with Node.js 24 and npm.
+
+```sh
+npm ci
+npm run build
+```
+
+The build embeds dependencies and the sample data into `index.html`. This keeps the interface usable offline. Angular templates are compiled at runtime via @angular/compiler for this demo.
+
 **Which bank movements need manual review?**
 
 Reconcile records by normalized reference and currency. Use decimal parsing and integer cents for signed amounts. Classify missing counterparts, repeated keys and differences beyond tolerance. Duplicates take priority, even when balances cancel.

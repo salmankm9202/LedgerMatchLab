@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LedgerMatchLab · Reconciliation</title>
+<style>
+*{box-sizing:border-box}body{--c:#6b47c7;margin:auto;max-width:1150px;background:#f4f6fa;color:#172639;font:15px system-ui;padding:3%}header,form,nav,section{display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}header{font-size:23px;letter-spacing:-1px}b,small,button,a{font-weight:600}i,a{color:var(--c)}small,label,p{font-size:13px;color:#546478;letter-spacing:0}h1{font-size:34px;letter-spacing:-1px;margin-bottom:14px}form,article{border:1px solid #dce2eb;padding:20px;background:white;border-radius:14px;margin:14px 0}form{align-items:end}button,input,select{font:inherit;padding:10px;border:1px solid #d3deeb;border-radius:7px;background:white;color:inherit;max-width:100%}input{display:block;margin-top:5px}input[type=number]{width:130px}button{background:var(--c);color:white;border:none;cursor:pointer;padding:12px 18px}button:disabled{opacity:.6}section{display:grid;grid-template-columns:repeat(4,1fr)}section div{padding:13px;border-left:3px solid var(--c);background:white}section b{display:block;font-size:25px}h2{font-size:17px;margin:0}#bars div{display:grid;grid-template-columns:105px auto 65px;gap:8px;align-items:center;font:13px monospace;margin:10px 0}span{display:block;height:12px;background:#eff2f8;border-radius:3px;position:relative}em{position:absolute;height:100%;border-radius:3px;background:var(--c)}#scroll{overflow:auto;max-height:420px}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}td,th{padding:10px;border-bottom:1px solid #ecedf3}th{background:#f4f6fa;position:sticky;top:0}#error{color:#b32315}label{max-width:100%}a{font-size:14px;letter-spacing:0}#filter{width:200px;margin:0 0 10px}
+@media(max-width:670px){section{grid-template-columns:1fr 1fr}article,form{padding:13px}#bars div{grid-template-columns:90px auto 48px;font-size:12px}h1{font-size:28px}select{width:100%}}
+</style>
+<header><b><i>◩</i> LedgerMatchLab</b><small>Financial systems</small><a href="/sample.csv">Sample CSV ↓</a></header>
+<h1>Reconciliation</h1>
+<form><label>CSV file · blank uses synthetic data<input type="file" accept=".csv" id="file"></label>
+<label>Tolerance (cents)<input id="value" type="number" min="0" max="10000" step="1" value="0" required></label>
+<button>Run analysis →</button><label>Saved reports<select id="history"><option value="">Select a run</option></select></label></form>
+<p role="alert" id="error"></p><p id="tip">Run the sample or upload a CSV using the same columns.</p>
+<main hidden><section></section>
+<article><nav><h2>Reference counts by status</h2><a id="download">JSON report ↓</a></nav><p id="meta"></p><div id="bars"></div><small>Net is bank minus ledger. Repeated keys always require review, even if totals match.</small></article>
+<article><nav><h2>Results</h2><input id="filter" placeholder="Filter rows" aria-label="Filter rows"></nav><div id="scroll"><table><thead></thead><tbody></tbody></table></div></article></main>
+<script>
+const $=s=>document.querySelector(s)
+function element(tag,text=''){const node=document.createElement(tag);node.textContent=text;return node}
+async function api(url,options){
+  const res=await fetch(url,options)
+  const body=await res.json().catch(()=>null)
+  if(!res.ok)throw Error(body?.error||body?.detail||'Request failed '+res.status)
+  return body
+}
+function fail(err){$('#error').textContent=err.message}
+async function historyList(){
+  const runs=await api('/api/reports')
+  $('#history').replaceChildren(new Option('Select a run',''))
+  runs.forEach(r=>$('#history').add(new Option('#'+r.id+' · '+r.utc+' UTC',r.id)))
+  return runs
+}
+let ticket=0
+async function show(id){
+  if(!id)return
+  const key=++ticket
+  const data=await api('/api/reports/'+id)
+  if(ticket!==key)return
+  $('#error').textContent=''
+  $('#history').value=id
+  $('#tip').hidden=true;$('main').hidden=false
+  $('#meta').textContent='Report #'+id+' · Tolerance (cents) = '+data.setting
+  $('#download').href='/api/reports/'+id+'?download=true'
+  $('section').replaceChildren(...Object.entries(data.metrics).map(([k,v])=>{
+    const box=element('div');box.append(element('small',k),element('b',v));return box
+  }))
+  const values=data.chart.map(p=>p[1])
+  const min=Math.min(0,...values),span=Math.max(0,...values)-min||1
+  $('#bars').replaceChildren(...data.chart.map(([key,value])=>{
+    const row=element('div'),track=element('span'),bar=element('em')
+    bar.style.left=100*(Math.min(0,value)-min)/span+'%'
+    bar.style.width=100*Math.abs(value)/span+'%'
+    if(value<0)bar.style.background='#d97732'
+    track.append(bar);row.append(element('b',key),track,element('b',value));return row
+  }))
+  const head=element('tr')
+  data.columns.forEach(k=>head.append(element('th',k)))
+  $('thead').replaceChildren(head)
+  $('#filter').value=''
+  $('#filter').oninput=()=>{
+    const query=$('#filter').value.toLowerCase()
+    const rows=data.rows.filter(r=>r.join(' ').toLowerCase().includes(query))
+    $('tbody').replaceChildren(...rows.map(r=>{
+      const row=element('tr');r.forEach(v=>row.append(element('td',v)));return row
+    }))
+  }
+  $('#filter').oninput()
+}
+$('#history').onchange=e=>show(e.target.value).catch(fail)
+$('form').onsubmit=async e=>{
+  e.preventDefault()
+  $('button').disabled=true;$('button').textContent='Analyzing…'
+  try{
+    const file=$('#file').files[0]
+    if(file?.size>500000)throw Error('CSV exceeds 500 KB.')
+    const csv=file?await file.text():await (await fetch('/sample.csv')).text()
+    const body=JSON.stringify({csv,setting:Number($('#value').value)})
+    const {id}=await api('/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body})
+    await historyList();await show(id)
+  }catch(err){fail(err)}finally{$('button').disabled=false;$('button').textContent='Run analysis →'}
+}
+historyList().then(runs=>show(runs[0]?.id)).catch(fail)
+</script></html>
